@@ -9,6 +9,10 @@ set -euo pipefail
 demo_dir="$(cd "$(dirname "$0")" && pwd)"
 export DEMO_PROJECT="${DEMO_PROJECT:-/tmp/acme-shop}"
 
+if ! command -v vhs >/dev/null; then
+    echo "vhs is not on PATH" >&2
+    exit 1
+fi
 if [[ "$(basename "$DEMO_PROJECT")" != "acme-shop" ]]; then
     echo "DEMO_PROJECT must end with /acme-shop: the script deletes this folder" >&2
     exit 1
@@ -40,9 +44,16 @@ JAVA
 
 printf '# acme-shop\n\nA small demo project.\n' >"$DEMO_PROJECT/README.md"
 
+# Without the tmux variables: a window key of the editor must not reach the tmux session of this shell.
 cd "$demo_dir"
-vhs demo.tape
+env -u TMUX -u TMUX_PANE vhs demo.tape
 
-# persistence.nvim can save a session for the demo folder: remove it
+# State files that the editor wrote for the demo folder: the session of persistence.nvim and the undo
+# files of the demo files (named with the path), and the list of harpoon (named with the SHA-256 of
+# the path).
 project_path="$(cd "$DEMO_PROJECT" && pwd -P)"
-rm -f "${XDG_STATE_HOME:-$HOME/.local/state}/nvim/sessions/${project_path//\//%}.vim"
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/nvim"
+data_dir="${XDG_DATA_HOME:-$HOME/.local/share}/nvim"
+path_name="${project_path//\//%}"
+path_hash="$(printf '%s' "$project_path" | { sha256sum 2>/dev/null || shasum -a 256; } | cut -d' ' -f1)"
+rm -f "$state_dir/sessions/$path_name.vim" "$state_dir/undo/$path_name%"* "$data_dir/harpoon/$path_hash.json"
