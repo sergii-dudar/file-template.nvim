@@ -3,8 +3,7 @@
 Fills a new empty file with a template: create `UserException.java`, and the buffer has the package line and the
 exception class.
 
-IntelliJ IDEA gives a new class its package and its declaration. The plugin brings this to Neovim, for each way
-to create a file.
+![New files from Neo-tree and from :e get their templates](demo/demo.gif)
 
 ## Features
 
@@ -101,5 +100,10 @@ A module is necessary only for more context (such as the package), a guard, defa
 
 Run `busted` in the repo root. The specs use the shared test helper of reef.nvim. If reef.nvim is not in
 `~/tools/nvim.projects/reef.nvim` or in the lazy.nvim folder, set `REEF_PATH` to its folder.
+
+## Demo
+
+`demo/render.sh` renders the GIF again with [VHS](https://github.com/charmbracelet/vhs). The tape
+`demo/demo.tape` drives a real Neovim, with the keys of my config.
 
 **Status: beta.** I use the plugin every day, and it has automated tests. The API can still change.
