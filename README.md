@@ -1,87 +1,56 @@
 # file-template.nvim
 
-Fills a **freshly created, still empty file** with a language template instead of
-leaving a blank buffer behind, so creating `UserException.java` immediately gives
-you an exception class with its package line.
+Fills a new empty file with a template: create `UserException.java`, and the buffer has the package line and the
+exception class.
 
-Language-agnostic core + optional language modules (`lua/file-template/lang/<lang>/`).
-Java is built in: package and source set detection, default rules and plain
-templates.
+IntelliJ IDEA gives a new class its package and its declaration. The plugin brings this to Neovim, for each way
+to create a file.
+
+## Features
+
+- **Any way to create a file**: neo-tree, oil, a file manager, plain `:e`. The trigger is the buffer: it is empty,
+  and its file is not on the disk or has zero bytes. The automatic template never changes a file that has content.
+- **Templates are [LuaSnip](https://github.com/L3MON4D3/LuaSnip) snippets.** A rule names a snippet trigger, so the
+  snippets that you have also work as file templates. The cursor stops in the template, with its jumps and
+  choices active.
+- **Ordered rules** select the template by the file name, the path or the package: `*Test` gets `test`, a file in
+  a `*.util` package gets your `util` snippet.
+- **Defaults for Java**: the package and the source set from the Maven or Gradle layout, and plain templates
+  without a framework: `class`, `abstract`, `interface`, `enum`, `record`, `exception`, `test`.
+- **Your rules come first.** They add to the default rules or replace them.
+- **Any filetype**: a filetype needs only rules. A language module is optional.
+- **`:FileTemplate`** applies a template by hand.
 
 ## Requirements
 
-- Neovim 0.10+
-- [LuaSnip](https://github.com/L3MON4D3/LuaSnip): a template is a LuaSnip snippet
+- Neovim 0.13 (the version I use and test with).
+- [LuaSnip](https://github.com/L3MON4D3/LuaSnip). It loads only when a template expands.
 
 ## Install
 
-lazy.nvim:
+With [lazy.nvim](https://github.com/folke/lazy.nvim):
 
 ```lua
 {
     "sergii-dudar/file-template.nvim",
-    event = "VeryLazy",
+    lazy = false, -- a small plugin; a file from the command line needs it at start
     opts = {},
-}
+},
 ```
 
-`setup()` installs the autocmd and the `:FileTemplate` command. LuaSnip is loaded
-only when a template is expanded.
+`setup()` is necessary: it adds the autocmd and the command. Without options, a new Java file gets a template
+from the default rules.
 
-## How it triggers
-
-The trigger is the **buffer**, not the file manager, so every creation path works
-the same way — neo-tree, fyler.nvim, oil, snacks explorer, yazi, plain `:e`:
-
-`FileType` (for filetypes that have a language module or rules) → deferred check →
-apply when all of the following hold:
-
-- the buffer is the focused one, normal (`buftype == ""`), modifiable, unmodified
-- the buffer is empty
-- the file is missing or zero bytes on disk
-- the `enabled(ctx)` guard of the language module passes (Java: file lives in a
-  real `src/<set>/java/` source root and is not `package-info.java` /
-  `module-info.java`)
-- a rule matches
-
-Re-opening an already filled file never re-applies, because the file is no longer
-empty. `vim.b.file_template_applied` records the trigger that was used.
-
-## Templates are LuaSnip snippets
-
-A rule points at a **LuaSnip trigger**, not at template text. Nothing is
-duplicated: the same snippet expands manually while typing and automatically into
-a new file, and insert/choice nodes stay live — you land inside the template with
-jumps ready.
-
-A trigger is searched in this order (Java as the example):
-
-1. `java-template` — your whole-file snippets, registered under this synthetic
-   LuaSnip filetype so they do **not** pollute normal completion
-2. the built-in templates of the plugin: `class`, `abstract`, `interface`, `enum`,
-   `record`, `exception`, `test` (JUnit 5)
-3. `java` — your regular snippets, reused as-is
-
-So a `java-template` snippet of yours with the trigger `class` replaces the
-built-in `class`.
-
-## Configuring rules
-
-Everything is driven by an ordered rule list per filetype. Your rules come first,
-then the default rules of the language module
-(`lua/file-template/lang/java/rules.lua`). First match wins, so a catch-all rule
-at the end of your list switches the default rules off.
+## Rules
 
 ```lua
 opts = {
     rules = {
         java = {
-            { snippet = "util",      packages = { "*.util", "*.utils", "*.helper*" } },
-            { snippet = "component", packages = { "*.service", "*.services" }, choice = 3 }, -- @Service
-            { snippet = "test",      filename = { "*Test", "*Tests", "*IT" } },
-            -- { snippet = "class" },                                              -- catch-all
+            { snippet = "util", packages = { "*.util", "*.utils" } },
+            { snippet = "component", filename = { "*Service" }, choice = 3, desc = "Spring @Service" },
+            -- { snippet = "class" }, -- no matcher: matches all files, so the default rules are off
         },
-        -- a filetype without a language module works with rules alone
         sh = {
             { snippet = "script" },
         },
@@ -89,74 +58,48 @@ opts = {
 }
 ```
 
-Within a rule every matcher field present must match (AND); globs inside one field
-are alternatives (OR). A rule without matcher fields is a catch-all.
+- The first rule that matches wins. Your rules come before the default rules of the language
+  ([Java](lua/file-template/lang/java/rules.lua)).
+- The matcher fields are `filename` (the name without the extension), `path`, `packages`, `source_set` and
+  `when = function(ctx)`. All fields of a rule must match. One field can have several globs.
+- A glob matches the full text: `*` is any text and `?` is one character. `*.util` matches `com.acme.util`, but
+  not `com.acme.util.internal`.
+- `choice` selects an entry of the first choice node of the snippet. `desc` is the label in the picker.
+- `packages` and `source_set` need a language module (Java today).
 
-| field        | matched against                            | case         |
-| ------------ | ------------------------------------------ | ------------ |
-| `packages`   | dotted package (`com.acme.user.service`)   | insensitive  |
-| `filename`   | file name without extension                | sensitive    |
-| `path`       | absolute file path                         | sensitive    |
-| `source_set` | maven/gradle source set (`main`, `test`, …)| insensitive  |
-| `when`       | `fun(ctx): boolean`                        | —            |
+All fields are in [lua/file-template/types.lua](lua/file-template/types.lua).
 
-`packages` and `source_set` need a language module that resolves them (Java today).
-`package` holds whatever notation the language uses — the core only glob-matches
-a string. `filename`, `path` and `when` work for every filetype.
+## Templates
 
-Extras: `choice` preselects an index on the template's **first** choice node, and
-`desc` labels the entry in the picker.
+The plugin searches a trigger in this order (Java as the example):
 
-Globs: `*` matches any characters (**dots included**), `?` matches exactly one.
-Patterns are anchored on **both ends**, so a `*` is required on every open side —
-and can be used on either side or both:
+1. Your snippets of the LuaSnip filetype `java-template`. Put whole-file snippets there: they stay out of the
+   completion.
+2. The built-in templates.
+3. Your `java` snippets.
 
-| glob | matches | does not match |
-| ---- | ------- | -------------- |
-| `*.listeners` | `com.acme.listeners`, `com.acme.kafka.listeners` | `com.acme.listeners.internal`, `com.acme.mylisteners`, `listeners` |
-| `*.listeners.*` | `com.acme.listeners.internal` | `com.acme.listeners` |
-| `*.listeners*` | both of the above, `com.acme.listenersX` | `listeners` |
-| `*listeners` | `com.acme.mylisteners` | — |
-| `listeners` | `listeners` (top-level package) | `com.acme.listeners` |
-| `*.a.b.listeners` | `com.a.b.listeners` | `com.a.x.b.listeners` (segments must be adjacent) |
+Thus a `java-template` snippet with the trigger `class` replaces the built-in `class`.
 
-Prefer listing alternatives over one over-wide glob:
-`packages = { "*.listeners", "*.listeners.*" }`.
+## Commands and switches
 
-## Manual use
+- `:FileTemplate` opens a picker for the current buffer. `:FileTemplate record` applies one template. The
+  template replaces the text of the buffer.
+- `vim.g.file_template_enabled = false` stops the automatic templates. `vim.b.file_template_disabled = true` does
+  the same for one buffer.
+- `notify = true` in the options shows which template the plugin applied.
 
-- `:FileTemplate` — pick a template for the current buffer (with completion)
-- `:FileTemplate <trigger>` — apply a specific one, e.g. `:FileTemplate interface`
+## Add a language module
 
-## Disabling
+A module is necessary only for more context (such as the package), a guard, default rules or built-in templates.
 
-```lua
-vim.g.file_template_enabled = false   -- globally
-vim.b.file_template_disabled = true   -- for one buffer
-require("file-template").setup({ notify = true }) -- report what was applied
-```
+1. Add `lua/file-template/lang/<lang>/init.lua`. It returns a table with the fields of `file_template.Language`
+   in [lua/file-template/types.lua](lua/file-template/types.lua), and calls
+   `require("file-template.lang").register(M)` at its end.
+2. Add the filetype to `language_modules` in `lua/file-template/lang.lua`.
 
-## Adding a language module
+## Tests
 
-A module is needed only for language specific context (such as `package`), a
-guard, default rules or built-in templates.
+Run `busted` in the repo root. The specs use the shared test helper of reef.nvim. If reef.nvim is not in
+`~/tools/nvim.projects/reef.nvim` or in the lazy.nvim folder, set `REEF_PATH` to its folder.
 
-1. Create `lua/file-template/lang/<lang>/init.lua`. It sets `lang`, `filetypes`,
-   optional `context` / `enabled` / `rules` / `templates` functions, and calls
-   `require("file-template.lang").register(M)`.
-2. Add the `filetype -> module` entry to `language_modules` in `lang.lua`
-   (or call `require("file-template.lang").register_module(ft, module)`).
-
-## Files
-
-| file                     | purpose                                                    |
-| ------------------------ | ---------------------------------------------------------- |
-| `init.lua`               | autocmd + `:FileTemplate`, blank-buffer guards, apply/pick  |
-| `config.lua`             | options                                                    |
-| `lang.lua`               | filetype → language module, required lazily                |
-| `matcher.lua`            | glob → Lua pattern, rule matching                          |
-| `expand.lua`             | template lookup + LuaSnip expansion + choice preselect      |
-| `types.lua`              | shared LuaLS annotations                                   |
-| `lang/java/init.lua`     | Java package, source set, guard                            |
-| `lang/java/rules.lua`    | default Java rules                                         |
-| `lang/java/templates.lua`| built-in Java templates                                    |
+**Status: beta.** I use the plugin every day, and it has automated tests. The API can still change.
