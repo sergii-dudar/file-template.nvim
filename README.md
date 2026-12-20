@@ -20,6 +20,12 @@ exception class.
 - **Any filetype**: a filetype needs only rules. A language module is optional.
 - **`:FileTemplate`** applies a template by hand.
 
+## Origin
+
+This plugin is an extraction of working code from my personal Neovim config
+([dotfiles](https://github.com/sergii-dudar/dotfiles/tree/master/nvim/.config/nvim)). I used this code there every day
+before I moved it to its own repository.
+
 ## Requirements
 
 - Neovim 0.13 (the version I use and test with).
